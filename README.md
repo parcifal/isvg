@@ -1,4 +1,4 @@
-# InlineSVGExtension
+# Inline SVG Extension for Markdown
 
 A Python-Markdown extension that enables **inline embedding of local SVG 
 files** directly into rendered HTML. Unlike standard Markdown image 
@@ -26,7 +26,7 @@ or without caption:
 !(path/to/image.svg)
 ```
 
-### Automatic <figure> + <figcaption> wrapping
+### Automatic `<figure>` + `<figcaption>` wrapping
 
 If a caption is provided, the output becomes:
 

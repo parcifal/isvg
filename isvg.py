@@ -20,11 +20,13 @@ Example:
 from __future__ import annotations
 
 import os
+import re
 from typing import Optional
 from xml.etree.ElementTree import register_namespace, parse, Element, \
     SubElement, tostring, ParseError
 
 from markdown import Extension, Markdown, util
+from markdown.extensions.attr_list import AttrListTreeprocessor
 from markdown.inlinepatterns import InlineProcessor
 from markdown.postprocessors import Postprocessor
 
@@ -56,23 +58,30 @@ class SVGInlineProcessor(InlineProcessor):
     """
 
     def __init__(self,
-                 root: str,
                  pattern: str,
-                 md: Optional[Markdown] = None):
+                 md: Optional[Markdown] = None,
+                 **kwargs):
         super().__init__(pattern, md)
-        self._root = root
+        self._root = kwargs.get("root", None)
+        self._remove_prefix = kwargs.get("remove_prefix", None)
 
     def handleMatch(self, m, data):
-        caption = m.group(1).strip()
+        caption = m.group(1)
         href = m.group(2).strip()
+
+        if self._remove_prefix:
+            href = href.removeprefix(self._remove_prefix)
 
         # skip urls or non-svg type files
         if (href.lower().startswith(("http://", "https://", "//"))
                 or not href.lower().endswith(".svg")):
             return None, None, None
 
-        # resolve the relative path
-        path = os.path.abspath(os.path.join(self._root, href))
+        if self._root:
+            # resolve the relative path
+            path = os.path.abspath(os.path.join(self._root, href))
+        else:
+            path = os.path.abspath(href)
 
         if not os.path.exists(path):
             return None, None, None
@@ -88,17 +97,26 @@ class SVGInlineProcessor(InlineProcessor):
         placeholder = _placeholder(path)
 
         # no caption, return placeholder
-        if not caption:
-            return placeholder, m.start(0), m.end(0)
+        if not caption or caption.isspace():
+            return placeholder, m.start(), m.end()
 
         # captioned svg, wrap in figure with caption
         fig = Element("figure")
         fig.text = placeholder
 
         cap = SubElement(fig, "figcaption")
-        cap.text = caption
+        cap.text = caption.strip()
 
-        return fig, m.start(0), m.end(0)
+        index = m.end()
+
+        if "attr_list" in self.md.treeprocessors:
+            attributes = re.match(AttrListTreeprocessor.BASE_RE, data[index:])
+
+            if attributes:
+                fig[-1].tail = f"\n{attributes.group()}"
+                index += attributes.end()
+
+        return fig, m.start(), index
 
 
 # pylint: disable=too-few-public-methods
@@ -135,17 +153,21 @@ class InlineSVGExtension(Extension):
 
     def __init__(self, **kwargs):
         self.config = {
-            "root": ["./", "Root directory for SVG files"]
+            "root": ["", "Root directory for SVG files"],
+            "remove_prefix": ["", "Prefix to remove from matched HREFs"]
         }
 
         super().__init__(**kwargs)
 
     # pylint: disable=invalid-name
     def extendMarkdown(self, md):
-        root = self.getConfig("root", "./")
+        root = self.getConfig("root")
+        remove_prefix = self.getConfig("remove_prefix")
 
         md.inlinePatterns.register(
-            SVGInlineProcessor(root, RE_SVG_CAPTIONED, md),
+            SVGInlineProcessor(RE_SVG_CAPTIONED, md,
+                               root=root,
+                               remove_prefix=remove_prefix),
             "inline-svg",
             200
         )

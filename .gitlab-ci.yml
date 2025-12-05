@@ -9,7 +9,7 @@ pylint:
   stage: lint
   script:
     - pip install . pylint
-    - pylint isvg test
+    - pylint isvg.py test
   needs: [ ]
   dependencies: [ ]
 
@@ -25,7 +25,7 @@ pytest:
   coverage: /^TOTAL[\\s\\d]+\\s(\\d+\\%)$/
   script:
     - pip install . pytest coverage
-    - coverage run isvg/isvg.py -m pytest --junitxml pytest.xml test
+    - coverage run isvg.py -m pytest --junitxml pytest.xml test
     - coverage xml -o coverage.xml
     - coverage report
   needs: [ ]

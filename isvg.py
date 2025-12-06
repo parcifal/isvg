@@ -107,6 +107,7 @@ class SVGInlineProcessor(InlineProcessor):
         self._root = kwargs.get("root", None)
         self._remove_prefix = kwargs.get("remove_prefix", None)
 
+    # pylint: disable=too-many-return-statements
     def handleMatch(self, m, data):
         # section starts at +1 due to bang
         caption, index, is_valid = _section("[]", data, m.start() + 1)

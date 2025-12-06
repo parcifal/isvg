@@ -210,6 +210,26 @@ class TestExtension(TestCase):
             )
         )
 
+    def test_svg_caption_link(self):
+        """
+        Assert that SVG-image with caption are loaded inline as a figure.
+        """
+        self.assertHTMLEqualsMarkdown(
+            """
+            <p>
+                <figure>
+                    <svg xmlns="http://www.w3.org/2000/svg" width="10" height="10">
+                        <circle cx="5" cy="5" r="3" fill="blue" stroke="red"/>
+                    </svg>
+                    <figcaption>
+                        spam, <a href="/ham">bacon</a>, eggs
+                    </figcaption>
+                </figure>
+            </p>
+            """,
+            self.markdown.convert("![spam, [bacon](/ham), eggs](test.svg)")
+        )
+
     def test_svg_caption_attr_list(self):
         """
         Assert that SVG-image with caption are loaded inline as a figure,

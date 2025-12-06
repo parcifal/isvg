@@ -33,7 +33,7 @@ from markdown.postprocessors import Postprocessor
 # accepts:
 #   ![caption](file.svg)
 #   !(file.svg)
-RE_SVG_CAPTIONED = r"\!(?:\[([^\]]+)\])?\(([^)]+)\)"
+RE_SVG_CAPTIONED = r"\![[(]"
 
 # ensure default namespace applied only once
 register_namespace("", "http://www.w3.org/2000/svg")
@@ -46,6 +46,48 @@ def _placeholder(path: str) -> str:
     Generate a Markdown-safe placeholder for later replacement.
     """
     return util.STX + path + util.ETX
+
+
+def _section(brackets: str, data: str, index: int) -> tuple[str, int, bool]:
+    """
+    Extract a balanced bracketed section, starting at the specified index.
+
+    :param brackets: two-character string defining opening and closing
+                     bracket characters
+    :param data: the full Markdown source
+    :param index: position where the opening bracket is expected
+
+    :return (section, next_index, is_valid):
+        section: the inner text (with surrounding brackets removed)
+        next_index: the index just after the closing bracket
+        is_valid: true if a balanced bracket section was found
+    """
+
+    # handle case where no opening bracket is found
+    if data[index] != brackets[0]:
+        return "", index, True
+
+    counter = 0
+    section = []
+
+    for cursor in range(index, len(data)):
+        character = data[cursor]
+
+        if character == brackets[0]:
+            counter += 1
+        elif character == brackets[1]:
+            counter -= 1
+
+        index += 1
+
+        if counter == 0:
+            break
+
+        section.append(character)
+
+    # join all but the opening bracket
+    return "".join(section[1:]), index, counter == 0
+
 
 
 class SVGInlineProcessor(InlineProcessor):
@@ -65,9 +107,18 @@ class SVGInlineProcessor(InlineProcessor):
         self._root = kwargs.get("root", None)
         self._remove_prefix = kwargs.get("remove_prefix", None)
 
+    # pylint: disable=too-many-return-statements
     def handleMatch(self, m, data):
-        caption = m.group(1)
-        href = m.group(2).strip()
+        # section starts at +1 due to bang
+        caption, index, is_valid = _section("[]", data, m.start() + 1)
+
+        if not is_valid:
+            return None, None, None
+
+        href, index, is_valid = _section("()", data, index)
+
+        if not href or not is_valid:
+            return None, None, None
 
         if self._remove_prefix:
             href = href.removeprefix(self._remove_prefix)
@@ -98,7 +149,7 @@ class SVGInlineProcessor(InlineProcessor):
 
         # no caption, return placeholder
         if not caption or caption.isspace():
-            return placeholder, m.start(), m.end()
+            return placeholder, m.start(), index
 
         # captioned svg, wrap in figure with caption
         fig = Element("figure")
@@ -106,8 +157,6 @@ class SVGInlineProcessor(InlineProcessor):
 
         cap = SubElement(fig, "figcaption")
         cap.text = caption.strip()
-
-        index = m.end()
 
         if "attr_list" in self.md.treeprocessors:
             attributes = re.match(AttrListTreeprocessor.BASE_RE, data[index:])

@@ -7,7 +7,7 @@ markup**, enabling:
 
  - full CSS styling of embedded SVGs  
  - consistent scaling behaviour  
- - figure + caption support  
+ - `figure` + `figcaption` support  
  - improved control over accessibility and semantics
 
 ## Features
@@ -39,13 +39,13 @@ If a caption is provided, the output becomes:
 
 Without a caption, only the SVG element is inserted.
 
-### Safe placeholder handling
+### Safe Placeholder Handling
 
 The extension first inserts placeholder tokens, preventing Python-Markdown from 
 escaping the SVG. Placeholders are later replaced with the final SVG markup in 
 the postprocessor phase.
 
-### Internal caching
+### Internal Caching
 
 SVG files are parsed once and stored in a global cache for the lifetime of the 
 process, improving performance.
@@ -91,9 +91,10 @@ html = md.convert("![Logo](logo.svg)")
 
 ## Configuration
 
-### `root` (default: `"./"`)
+### `root`
 
-Defines the base directory from which SVG paths are resolved.
+Defines the base directory from which SVG paths are resolved. Defaults to 
+`""`, the current working directory.
 
 ```python
 InlineSVGExtension(root="/var/www/assets/svg")
@@ -111,29 +112,58 @@ resolves to:
 /var/www/assets/svg/ui/menu.svg
 ```
 
+### `remove_prefix`
+
+If your Markdown is generated from a web source that prefixes URLs with `/`,
+you can remove that prefix:
+
+```python
+InlineSVGExtension(remove_prefix="/")
+```
+
+```markdown
+![logo](/images/logo.svg)
+```
+
+Becomes reference to:
+
+```text
+images/logo.svg
+```
+
+`remove_prefex` defaults to `""`, which means no prefix is removed.
+
 ## How it Works
 
- 1. **Regex detection**
-    Matches `![caption](file.svg)` or `!(file.svg)`.
- 2. **Path resolution**
-    Relative paths are resolved using the configured root.
- 3. **SVG parsing & caching**
-    Files are parsed with `xml.etree.ElementTree`.
-    Parsed SVGs are cached globally in `_CACHE`.
- 4. **Placeholder insertion**
-    A placeholder token like `\x02/path/to/file.svg\x03` is inserted instead of 
-    the SVG.
- 5. **Postprocessing**
-    Placeholders are replaced with raw SVG markup in the final HTML output.
+ 1. **Reference detection**
+    A lightweight custom parser matches `![caption](file.svg)` and `!(file.svg)`.
+ 2. **Structured extraction**
+    `caption` and `href` sections are parsed using a bracket-aware tokenizer,
+    not regex grouping. This ensures correct handling of nested brackets.
+ 3. **Path rewriting**
+    `remove_prefix` and `root` are applied.
+ 4. **File validation**
+     - Must exist
+     - Must end in `.svg`
+     - Must not be remote (`http`/`https`/`//`)
+ 5. **Caching & XML parsing**
+    SVGs are loaded with `xml.etree.ElementTree` and stored in a module-level
+    cache for reuse.
+ 6. **Placeholder emission**
+    A unique stable placeholder token (`\x02path\x03`) prevents Markdown from
+    interfering with raw XML.
+ 7. **Postprocessing**
+    Placeholders are replaced with the final SVG markup after Markdown
+    rendering is complete.
 
 ## Error Handling
 
 The extension silently ignores:
 
- * Non-SVG files
- * Remote URLs (`http://`, `https://`, `//`)
- * Missing paths
- * Invalid or malformed SVGs
+ - Non-SVG files
+ - Remote URLs (`http://`, `https://`, `//`)
+ - Missing paths
+ - Invalid or malformed SVGs
 
 In such cases, the original Markdown text is left unchanged.
 
@@ -149,11 +179,33 @@ Inlining SVGs introduces risks if files are not trusted. SVGs can contain:
 If processing user-provided content, sanitize SVGs beforehand using tools 
 such as: external SVG sanitizers or whitelist-based filtering.
 
+## Testing
+
+This project includes pytest-based unit tests located in the test/
+directory.
+
+Run the full suite with:
+
+```bash
+pytest test
+```
+
+The tests cover:
+
+ - Correct placeholder insertion
+ - Proper caption extraction
+ - `figure` + `figcaption` generation
+ - SVG loading and caching behavior
+ - Error-handling paths (invalid SVG, missing files, remote URLs)
+ - Interactions with other Python-Markdown extensions
+
+If you extend or modify the extension, adding tests in this folder is highly
+recommended.
+
 ## Known Limitations
 
  - A global cache is used, which persists for the lifetime of the process.
  - Relative links inside SVGs are not rewritten.
- - Captions are treated as plain text; no Markdown is rendered inside captions.
  - Interactions with other Markdown extensions may affect final output order.
 
 ## License
